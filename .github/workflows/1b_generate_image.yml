@@ -75,7 +75,7 @@ jobs:
 
     - name: Commit and Push Generated Image & Updated JSON
       run: |
-        git add image/image.png json/umang_fb_topics.json json/config.json locators/ locators/changed_locators.json
+        git add image/image.png json/umang_fb_topics.json json/config.json locators/
 
         if git diff --staged --quiet; then
           echo "[INFO] No image changes or state mutations detected. Skipping push."

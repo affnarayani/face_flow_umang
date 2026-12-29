@@ -72,7 +72,7 @@ jobs:
 
     - name: Commit and Push Changes
       run: |
-        git add json/post.json json/umang_fb_topics.json json/config.json locators/ locators/changed_locators.json
+        git add json/post.json json/umang_fb_topics.json json/config.json locators/
 
         if git diff --staged --quiet; then
           echo "[INFO] No changes detected in post.json or topics list. Skipping push."
