@@ -5,7 +5,6 @@ import time
 import random
 import shutil
 import tempfile
-import zipfile
 from pathlib import Path
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
@@ -17,49 +16,16 @@ from encrypt import encrypt_file
 
 HEADLESS = False
 USER_AGENT = get("user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
-EXTENSION_ZIP = Path("extension/nopecha.zip")
 COOKIES_FILE = Path("cookies.json")
-MAX_CAPTCHA_WAIT_SECONDS = 180
+MAX_LOGIN_WAIT_SECONDS = 180
 
 FACEBOOK_URL = "https://www.facebook.com/"
-TWO_STEP_URL_FRAGMENT = "facebook.com/two_step_verification/authentication"
+TWO_STEP_URL_FRAGMENTS = [
+    "facebook.com/two_step_verification/authentication",
+    "https://www.facebook.com/auth_platform/codesubmit/",
+]
 
 PLATFORM = "facebook"
-
-_EXTRACTED_EXTENSION_DIR = None
-
-
-def _find_extension_root(extract_dir: str) -> str:
-    for root, _dirs, files in os.walk(extract_dir):
-        if "manifest.json" in files:
-            return root
-    return extract_dir
-
-
-def _prepare_extension_dir():
-    global _EXTRACTED_EXTENSION_DIR
-    if not os.path.exists(EXTENSION_ZIP):
-        raise FileNotFoundError(f"Extension zip not found: {EXTENSION_ZIP}")
-    if _EXTRACTED_EXTENSION_DIR is None:
-        _EXTRACTED_EXTENSION_DIR = tempfile.mkdtemp(prefix="nopecha_ext_")
-        with zipfile.ZipFile(EXTENSION_ZIP, "r") as zf:
-            zf.extractall(_EXTRACTED_EXTENSION_DIR)
-        ext_root = _find_extension_root(_EXTRACTED_EXTENSION_DIR)
-        manifest = os.path.join(ext_root, "manifest.json")
-        print(f"[INFO] Extracted extension to: {_EXTRACTED_EXTENSION_DIR}", flush=True)
-        print(f"[INFO] Extension root (manifest): {ext_root}", flush=True)
-        print(f"[INFO] Manifest exists: {os.path.exists(manifest)}", flush=True)
-        _EXTRACTED_EXTENSION_DIR = ext_root
-    return _EXTRACTED_EXTENSION_DIR
-
-
-def _cleanup_extension_dir():
-    global _EXTRACTED_EXTENSION_DIR
-    if _EXTRACTED_EXTENSION_DIR and os.path.exists(_EXTRACTED_EXTENSION_DIR):
-        try:
-            shutil.rmtree(_EXTRACTED_EXTENSION_DIR, ignore_errors=True)
-        except Exception:
-            pass
 
 
 def load_credentials():
@@ -121,25 +87,25 @@ def perform_login(page, email, password):
     time.sleep(random.uniform(6, 12))
 
 
-def wait_for_captcha_solve(page, context, timeout=MAX_CAPTCHA_WAIT_SECONDS):
-    print(f"[STEP] Waiting for captcha solve (max {timeout}s)...", flush=True)
+def wait_for_login_success(page, context, timeout=MAX_LOGIN_WAIT_SECONDS):
+    print(f"[STEP] Waiting for login to complete (max {timeout}s)...", flush=True)
     start = time.time()
-    shown = False
+    two_step_shown = False
 
     while True:
         url = page.url
 
-        if TWO_STEP_URL_FRAGMENT in url and not shown:
-            print("Complete 2FA manually in browser...")
-            shown = True
+        if not two_step_shown and any(fragment in url for fragment in TWO_STEP_URL_FRAGMENTS):
+            print("[STEP] Two-step verification detected. Waiting for human to complete 2FA in browser...", flush=True)
+            two_step_shown = True
 
         cookies = context.cookies()
         if any(c.get("name") == "c_user" for c in cookies):
-            print("[OK] Captcha solved, login cookies detected.", flush=True)
+            print("[OK] Login success: c_user cookie detected.", flush=True)
             return
 
         if time.time() - start > timeout:
-            raise PlaywrightTimeoutError("Captcha solve timeout")
+            raise PlaywrightTimeoutError("Login timeout")
 
         time.sleep(2)
 
@@ -152,8 +118,6 @@ def main():
     pw_cm = stealth.use_sync(sync_playwright())
     pw = pw_cm.__enter__()
 
-    ext_dir = _prepare_extension_dir()
-
     user_data_dir = tempfile.mkdtemp(prefix="fb_cookie_profile_")
 
     try:
@@ -163,8 +127,6 @@ def main():
             no_viewport=True,
             user_agent=USER_AGENT,
             args=[
-                f"--load-extension={ext_dir}",
-                f"--disable-extensions-except={ext_dir}",
                 "--start-maximized",
                 "--disable-blink-features=AutomationControlled",
             ],
@@ -178,9 +140,9 @@ def main():
         perform_login(page, email, password)
 
         try:
-            wait_for_captcha_solve(page, context)
+            wait_for_login_success(page, context)
         except PlaywrightTimeoutError:
-            print("Login failed / captcha not completed")
+            print("Login failed / two-step not completed")
             sys.exit(1)
 
         save_cookies(context)
@@ -192,7 +154,6 @@ def main():
         page.wait_for_timeout(10000)
 
     finally:
-        _cleanup_extension_dir()
         try:
             if user_data_dir and os.path.exists(user_data_dir):
                 shutil.rmtree(user_data_dir, ignore_errors=True)

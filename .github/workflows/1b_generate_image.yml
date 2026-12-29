@@ -60,7 +60,7 @@ jobs:
 
     - name: Run Image Script
       env:
-        DECRYPT_KEY: ${{ secrets.DECRYPT_KEY }}
+        API_KEY: ${{ secrets.API_KEY }}
         GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       run: |
         python generate_image.py

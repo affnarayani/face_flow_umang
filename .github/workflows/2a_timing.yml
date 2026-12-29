@@ -37,7 +37,7 @@ jobs:
       - name: Commit and push changes
         shell: bash
         env:
-          PAT_TOKEN: ${{ secrets.PAT_TOKEN_ALL }}
+          PAT_TOKEN_ALL: ${{ secrets.PAT_TOKEN_ALL }}
         run: |
           set -e
 
@@ -54,7 +54,7 @@ jobs:
           git commit -m "chore: update workflow cron times from timing.py [skip ci]"
 
           # Authentication using PAT
-          git remote set-url origin https://x-access-token:${PAT_TOKEN}@github.com/${{ github.repository }}.git
+          git remote set-url origin https://x-access-token:${PAT_TOKEN_ALL}@github.com/${{ github.repository }}.git
 
           # Force rebase and push
           git pull origin main --rebase --no-edit

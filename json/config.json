@@ -12,7 +12,6 @@
   "max_random_wait_short": 5,
   "onlyfiles_upload_url": "https://api.onlyfiles.com/v1/upload",
   "onlyfiles_expire": 172800,
-  "chatgpt_url": "https://chatgpt.com/",
   "facebook_profile_url": "https://www.facebook.com/AdvocateUmangPatna/",
   "max_retries": 10,
   "auto_correct_locator": true,
